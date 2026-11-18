@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   Activity,
@@ -13,6 +13,8 @@ import {
   Dumbbell,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   UserRound,
   Users,
@@ -124,28 +126,43 @@ function SidebarContent({
   profileHref,
   showBranchSwitcher = false,
   onNavigate,
+  onCloseSidebar,
+  isMobileDrawer = false,
   onLogout,
   loggingOut,
   logoutError,
 }) {
   const tNav = useTranslations('navigation');
+  const tTopbar = useTranslations('topbar');
   const groups = [...new Set(links.map(({ group }) => group))];
 
   return (
     <div className="flex h-full flex-col">
       {/* Brand & Workspace Header */}
-      <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line px-5">
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-line px-3">
         <Link
           href={homeHref}
-          className="flex items-center gap-2.5 rounded-lg py-1 outline-none transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="flex min-w-0 items-center gap-2 rounded-lg py-1 outline-none transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           onClick={onNavigate}
           aria-label="Fitivo home"
         >
-          <FitivoLogo width={112} height={36} priority />
+          <FitivoLogo width={92} height={30} priority />
         </Link>
-        <span className="inline-flex items-center rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-soft-text">
-          {roleName}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex max-w-[74px] truncate rounded-full bg-brand-soft px-2 py-1 text-[10px] font-semibold text-brand-soft-text">
+            {roleName}
+          </span>
+          <button
+            type="button"
+            className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-raised hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none"
+            aria-label={tTopbar('closeMenu')}
+            aria-controls={isMobileDrawer ? undefined : 'desktop-sidebar'}
+            aria-expanded="true"
+            onClick={onCloseSidebar}
+          >
+            <PanelLeftClose size={18} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {showBranchSwitcher && (
@@ -262,8 +279,11 @@ export default function DashboardShell({
   const router = useRouter();
   const tNav = useTranslations('navigation');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [logoutError, setLogoutError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const tTopbar = useTranslations('topbar');
+  const desktopSidebarToggleRef = useRef(null);
 
   const roleName = isSuperadmin ? 'Super Admin' : isTrainer ? 'Trainer' : canManageStaff ? 'Gym Owner' : isGymAdmin ? 'Gym Admin' : 'Staff';
   const homeHref = isSuperadmin ? '/admin' : isTrainer ? '/trainer' : '/dashboard';
@@ -331,10 +351,17 @@ export default function DashboardShell({
 
       {/* Desktop Fixed Sidebar */}
       <aside
-        className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex rtl:left-auto rtl:right-0 rtl:border-r-0 rtl:border-l"
+        id="desktop-sidebar"
+        className={`fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex rtl:left-auto rtl:right-0 rtl:border-r-0 rtl:border-l ${sidebarExpanded ? '' : 'lg:hidden'}`}
         aria-label={`${roleName} workspace`}
       >
-        <SidebarContent {...sidebarProps} />
+        <SidebarContent
+          {...sidebarProps}
+          onCloseSidebar={() => {
+            setSidebarExpanded(false);
+            desktopSidebarToggleRef.current?.focus();
+          }}
+        />
       </aside>
 
       {/* Mobile Navigation Drawer */}
@@ -351,12 +378,14 @@ export default function DashboardShell({
             showBranchSwitcher={!isSuperadmin}
             logoutError={logoutError}
             onNavigate={() => setMenuOpen(false)}
+            onCloseSidebar={() => setMenuOpen(false)}
+            isMobileDrawer
           />
         </div>
       </Drawer>
 
       {/* Main Content Area (Offset by sidebar on desktop) */}
-      <div className="flex min-h-screen flex-col lg:pl-64 rtl:lg:pl-0 rtl:lg:pr-64">
+      <div className={`flex min-h-screen flex-col ${sidebarExpanded ? 'lg:pl-64 rtl:lg:pl-0 rtl:lg:pr-64' : ''}`}>
         {/* Sticky Topbar */}
         <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-line bg-surface/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
           <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
@@ -364,12 +393,25 @@ export default function DashboardShell({
             <button
               type="button"
               className="grid size-11 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink transition-colors hover:bg-surface-raised hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:hidden motion-reduce:transition-none"
-              aria-label="Open navigation menu"
+              aria-label={menuOpen ? tTopbar('closeMenu') : tTopbar('openMenu')}
               aria-haspopup="dialog"
               aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(true)}
+              onClick={() => setMenuOpen((value) => !value)}
             >
               <Menu size={20} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+            <button
+              ref={desktopSidebarToggleRef}
+              type="button"
+              className="hidden size-11 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink transition-colors hover:bg-surface-raised hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:grid motion-reduce:transition-none"
+              aria-label={sidebarExpanded ? tTopbar('closeMenu') : tTopbar('openMenu')}
+              aria-controls="desktop-sidebar"
+              aria-expanded={sidebarExpanded}
+              onClick={() => setSidebarExpanded((value) => !value)}
+            >
+              {sidebarExpanded
+                ? <PanelLeftClose size={20} strokeWidth={1.8} aria-hidden="true" />
+                : <PanelLeftOpen size={20} strokeWidth={1.8} aria-hidden="true" />}
             </button>
 
             {/* Breadcrumb Hierarchy & Title */}

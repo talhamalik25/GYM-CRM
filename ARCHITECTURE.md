@@ -80,6 +80,17 @@ Indexes: `{gymId, ...}` on every collection; unique `{gymId, memberCode}`; `{gym
 4. **Reminder**: pick member from dues/expiring/inactive list, build prefilled WhatsApp link, log reminder, open link
 5. **Dashboard**: aggregated queries scoped by `gymId`
 
+### Member onboarding financial charge — Phase 4.1
+
+Creating a member with a paid plan now writes the Member, one unpaid Subscription
+term with a database-price snapshot, and the member audit record in the existing
+capacity transaction. Dues are visible before the first payment. Existing
+Subscription request keys/fingerprints and the gym capacity lock provide retry
+protection; no second ledger or schema was added. Existing no-plan and zero-price
+validation remains unchanged by Talha's explicit decision. Historical members are
+not migrated. See [Member onboarding ledger](docs/MEMBER_ONBOARDING_LEDGER.md) for
+the retry contract, transaction boundary, tests and legacy reconciliation caveat.
+
 ## 7. Reminders (v1)
 No WhatsApp API. Generate `https://wa.me/<number>?text=<encoded message>` from a template. Normalize Pakistani numbers (03XX to 92 3XX). Log each reminder click.
 

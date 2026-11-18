@@ -12,6 +12,9 @@ import { isTrainerId, validateTrainerAssignment } from "../../../lib/trainerApiH
 import { requireApiUser, getRequestActorId, getRequestGymId, tenantFilter, getRequestBranchId } from "../../../lib/auth";
 import { gymToday } from "../../../lib/subscriptionRules.js";
 import { writeAuditLog } from "../../../lib/auditLog.js";
+import Subscription from "../../../models/Subscription.js";
+import { memberOnboardingRequest } from "../../../lib/memberOnboarding.js";
+import { createInitialMemberSubscription, LedgerError } from "../../../lib/paymentLedger.js";
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -82,6 +85,16 @@ async function handlePOST(request) {
     if (!mongoose.isObjectIdOrHexString(memberBody.planId)) return errorResponse("Plan id is invalid.", 400, { planId: "Choose a valid plan." });
 
     await connectToDatabase();
+    const onboarding = memberOnboardingRequest(memberBody, request.headers.get("Idempotency-Key"));
+    const previous = await Subscription.findOne(tenantFilter(request, { createKey: onboarding.createKey }));
+    if (previous) {
+      if (previous.createFingerprint !== onboarding.fingerprint) return errorResponse("This request key was already used for different member details.", 409);
+      const existing = await Member.findOne(tenantFilter(request, { _id: previous.memberId }))
+        .populate({ path: "planId", match: tenantFilter(request), select: "name price" })
+        .populate({ path: "trainerId", match: tenantFilter(request), select: "fullName status" });
+      if (!existing) return errorResponse("The previously created member is no longer available.", 409);
+      return successResponse(serializeMember(existing));
+    }
     const plan = await Plan.findOne(tenantFilter(request, { _id: memberBody.planId }));
     if (!plan) return errorResponse("The selected plan was not found.", 400, { planId: "Choose an available plan." });
     if (!plan.isActive) return errorResponse("Only active plans can be assigned to a member.", 400, { planId: "Choose an active plan." });
@@ -105,6 +118,7 @@ async function handlePOST(request) {
       expiryDate: memberDate(calculatedExpiry),
       notes: memberBody.notes?.trim() || "",
     });
+    await createInitialMemberSubscription(member, plan, onboarding);
     await writeAuditLog({
       gymId: getRequestGymId(request),
       actorId: getRequestActorId(request),
@@ -117,6 +131,10 @@ async function handlePOST(request) {
   } catch (error) {
     if (error instanceof RequestBodyError) return requestBodyErrorResponse(error);
     if (error instanceof SyntaxError) return errorResponse("Request body must be valid JSON.", 400);
+    if (error instanceof LedgerError || error?.status === 400) return errorResponse(error.message, error.status);
+    if (error?.code === 11000 && (error.keyPattern?.createKey || error.keyValue?.createKey)) {
+      return errorResponse("This request key already exists. Retry the original request in its authorized branch.", 409);
+    }
     return handleMemberError(error);
   }
 }
