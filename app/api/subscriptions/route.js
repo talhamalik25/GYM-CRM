@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import connectToDatabase from "../../../lib/db";
 import { errorResponse, successResponse } from "../../../lib/planApiResponse";
 import { addDays, dateOnly, deriveSubscriptionStatus, gymToday, isDateOnly } from "../../../lib/subscriptionRules";
-import { requireApiUser, getRequestActorId, getRequestGymId, tenantFilter, getRequestScope, getRequestBranchId } from "../../../lib/auth";
+import { requireApiUser, getRequestActorId, getRequestGymId, tenantFilter, getRequestScope, getRequestBranchId, getRequestGymTimezone } from "../../../lib/auth";
 import Member from "../../../models/Member";
 import Plan from "../../../models/Plan";
 import Payment from "../../../models/Payment";
@@ -39,18 +39,20 @@ export async function GET(request) {
     if (!Number.isInteger(requestedLimit) || requestedLimit < 1) return errorResponse("Limit must be a positive whole number.", 400, { limit: "Enter a valid limit." });
     if (!["all", "pending", "active", "expired", "cancelled"].includes(status)) return errorResponse("Choose a valid status.", 400, { status: "Choose a valid status." });
     await connectToDatabase();
+    const timezone = getRequestGymTimezone(request);
+    const todayString = gymToday(new Date(), timezone);
     let filter = {};
     if (search) { const ids = await Member.find(tenantFilter(request, { $or: [{ fullName: new RegExp(escapeRegex(search), "i") }, { phone: new RegExp(escapeRegex(search), "i") }] })).distinct("_id"); filter.memberId = { $in: ids }; }
     if (status === "cancelled") filter.status = "cancelled";
     if (status !== "all" && status !== "cancelled") {
-      const today = dateOnly(gymToday());
+      const today = dateOnly(todayString);
       if (status === "pending") filter.startDate = { $gt: today };
       if (status === "active") { filter.startDate = { $lte: today }; filter.expiryDate = { $gte: today }; filter.status = { $ne: "cancelled" }; }
       if (status === "expired") { filter.expiryDate = { $lt: today }; filter.status = { $ne: "cancelled" }; }
     }
     const limit = Math.min(requestedLimit, 50);
     const [items, total] = await Promise.all([Subscription.find(tenantFilter(request, filter)).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(), Subscription.countDocuments(tenantFilter(request, filter))]);
-    return successResponse({ items: await Promise.all(items.map((item) => serialize(item, request))), total, page, limit, today: gymToday() });
+    return successResponse({ items: await Promise.all(items.map((item) => serialize(item, request))), total, page, limit, today: todayString });
   } catch (error) {
     if (error instanceof RequestBodyError) return requestBodyErrorResponse(error); console.error("Subscriptions API error:"); return errorResponse("Could not load subscriptions.", 500); }
 }
@@ -70,7 +72,9 @@ export async function POST(request) {
     if (body.agreedPrice != null && (!Number.isSafeInteger(body.agreedPrice) || body.agreedPrice < 1)) fields.agreedPrice = "Price must be a positive whole number of rupees.";
     if (body.amountPaid != null && (!Number.isSafeInteger(body.amountPaid) || body.amountPaid < 0 || body.amountPaid > MAX_MONEY_RUPEES)) fields.amountPaid = "Payment must be a whole number of rupees.";
     if (body.method != null && !methods.includes(body.method)) fields.method = "Choose a valid payment method.";
-    if (body.paymentDate != null && (!isDateOnly(body.paymentDate) || body.paymentDate > gymToday())) fields.paymentDate = "Choose a valid payment date no later than today.";
+    const timezone = getRequestGymTimezone(request);
+    const today = gymToday(new Date(), timezone);
+    if (body.paymentDate != null && (!isDateOnly(body.paymentDate) || body.paymentDate > today)) fields.paymentDate = "Choose a valid payment date no later than today.";
     const key = request.headers.get("Idempotency-Key");
     requestKey = key;
     if (!isValidIdempotencyKey(key)) fields.idempotencyKey = "A valid request key is required.";
@@ -99,7 +103,7 @@ export async function POST(request) {
       const planSnapshot = { name: plan.name, durationDays: plan.durationDays, originalPrice: plan.price, agreedPrice };
       await lockMemberVersion(member, session, gymId);
       const existingSubscriptions = await Subscription.find({ memberId: member._id, ...scope }).session(session).lean();
-      const hasCurrent = existingSubscriptions.some((entry) => ["active", "pending"].includes(deriveSubscriptionStatus(entry, gymToday())));
+      const hasCurrent = existingSubscriptions.some((entry) => ["active", "pending"].includes(deriveSubscriptionStatus(entry, today)));
       if (hasCurrent) throw Object.assign(new Error("This member already has a current subscription. Renew it instead of creating another."), { status: 409, fields: { memberId: "Renew the current subscription." } });
       const subscription = (await Subscription.create([{
         gymId, branchId: getRequestBranchId(request),
@@ -112,9 +116,9 @@ export async function POST(request) {
           receivedBy: getRequestActorId(request),
           gymId, branchId: getRequestBranchId(request),
           memberId: member._id, planId: plan._id, subscriptionId: subscription._id, renewalKey: key,
-          amountDue: agreedPrice, amountPaid, method: body.method, paymentDate: dateOnly(body.paymentDate || gymToday()),
+          amountDue: agreedPrice, amountPaid, method: body.method, paymentDate: dateOnly(body.paymentDate || today),
           receiptNumber: await generateReceiptNumber({ ...scope }), idempotencyKey: key,
-          requestFingerprint: JSON.stringify({ subscriptionId: String(subscription._id), renewalKey: key, amountPaid, method: body.method, paymentDate: body.paymentDate || gymToday() }),
+          requestFingerprint: JSON.stringify({ subscriptionId: String(subscription._id), renewalKey: key, amountPaid, method: body.method, paymentDate: body.paymentDate || today }),
         }], { session }))[0];
         await writeAuditLog({ gymId, actorId: getRequestActorId(request), action: "payment.created", resourceId: payment._id }, session);
         subscription.renewalHistory[0].paymentId = payment._id;

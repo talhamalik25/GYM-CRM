@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import connectToDatabase from "../../../../../lib/db";
 import { errorResponse, successResponse } from "../../../../../lib/planApiResponse";
 import { addDays, dateOnly, deriveSubscriptionStatus, gymToday, isDateOnly } from "../../../../../lib/subscriptionRules";
-import { requireApiUser, getRequestActorId, getRequestGymId, tenantFilter, getRequestScope, getRequestBranchId } from "../../../../../lib/auth";
+import { requireApiUser, getRequestActorId, getRequestGymId, tenantFilter, getRequestScope, getRequestBranchId, getRequestGymTimezone } from "../../../../../lib/auth";
 import Subscription from "../../../../../models/Subscription";
 import Member from "../../../../../models/Member";
 import Plan from "../../../../../models/Plan";
@@ -35,8 +35,10 @@ export async function POST(request, { params }) {
     if (body.agreedPrice != null && (!Number.isSafeInteger(body.agreedPrice) || body.agreedPrice < 1)) fields.agreedPrice = "Price must be positive whole rupees.";
     if (body.amountPaid != null && (!Number.isSafeInteger(body.amountPaid) || body.amountPaid < 0 || body.amountPaid > MAX_MONEY_RUPEES)) fields.amountPaid = "Payment must be a whole number of rupees.";
     if (body.method != null && !methods.includes(body.method)) fields.method = "Choose a valid payment method.";
+    const timezone = getRequestGymTimezone(request);
+    const today = gymToday(new Date(), timezone);
     if (body.startDate != null && !isDateOnly(body.startDate)) fields.startDate = "Enter a valid date.";
-    if (body.paymentDate != null && (!isDateOnly(body.paymentDate) || body.paymentDate > gymToday())) fields.paymentDate = "Choose a valid payment date no later than today.";
+    if (body.paymentDate != null && (!isDateOnly(body.paymentDate) || body.paymentDate > today)) fields.paymentDate = "Choose a valid payment date no later than today.";
     if (Object.keys(fields).length) return errorResponse("Please correct the highlighted fields.", 400, fields);
 
     await connectToDatabase();
@@ -57,7 +59,7 @@ export async function POST(request, { params }) {
         return { subscription, duplicate: true };
       }
       if (subscription.status === "cancelled") throw Object.assign(new Error("Cancelled subscriptions cannot be renewed."), { status: 409 });
-      const today = gymToday();
+      const today = gymToday(new Date(), timezone);
       const currentStatus = deriveSubscriptionStatus(subscription, today);
       if (currentStatus === "pending") throw Object.assign(new Error("A future subscription cannot be renewed before its term starts."), { status: 409 });
       const latest = subscription.renewalHistory.at(-1);

@@ -11,7 +11,8 @@ import Plan from "../../../../models/Plan";
 import Trainer from "../../../../models/Trainer";
 import Subscription from "../../../../models/Subscription";
 import { isTrainerId, validateTrainerAssignment } from "../../../../lib/trainerApiHelpers";
-import { requireApiUser, getRequestActorId, getRequestGymId, tenantFilter } from "../../../../lib/auth";
+import { requireApiUser, getRequestActorId, getRequestGymId, tenantFilter, getRequestGymTimezone } from "../../../../lib/auth";
+import { gymToday } from "../../../../lib/subscriptionRules.js";
 
 function memberDate(value) {
   return new Date(`${value}T00:00:00.000Z`);
@@ -30,7 +31,8 @@ export async function GET(_request, context) {
     await connectToDatabase();
     const member = await Member.findOne(tenantFilter(_request, { _id: id })).populate({ path: "planId", match: tenantFilter(_request), select: "name price" }).populate({ path: "trainerId", match: tenantFilter(_request), select: "fullName status" }).lean();
     if (!member) return errorResponse("Member was not found.", 404);
-    return successResponse(serializeMember(member));
+    const timezone = getRequestGymTimezone(_request);
+    return successResponse(serializeMember(member, gymToday(new Date(), timezone)));
   } catch (error) {
     if (error instanceof RequestBodyError) return requestBodyErrorResponse(error);
     return handleMemberError(error);
@@ -97,7 +99,8 @@ async function handlePATCH(request, context) {
     delete update.branchId;
     const updated = await Member.findOneAndUpdate(tenantFilter(request, { _id: id }), update, { returnDocument: "after", runValidators: true }).populate({ path: "planId", match: tenantFilter(request), select: "name price" }).populate({ path: "trainerId", match: tenantFilter(request), select: "fullName status" }).lean();
     await writeAuditLog({ gymId: getRequestGymId(request), actorId: getRequestActorId(request), action: "member.edited", resourceId: updated._id, changedFields: Object.keys(update) });
-    return successResponse(serializeMember(updated));
+    const timezone = getRequestGymTimezone(request);
+    return successResponse(serializeMember(updated, gymToday(new Date(), timezone)));
   } catch (error) {
     if (error instanceof RequestBodyError) return requestBodyErrorResponse(error);
     if (error instanceof SyntaxError) return errorResponse("Request body must be valid JSON.", 400);

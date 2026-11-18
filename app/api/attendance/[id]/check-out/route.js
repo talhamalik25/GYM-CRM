@@ -4,7 +4,7 @@ import connectToDatabase from "../../../../../lib/db";
 import { attendanceError, handleAttendanceError, serializeAttendance } from "../../../../../lib/attendanceApiHelpers";
 import { getGymDate } from "../../../../../lib/gymDate";
 import Attendance from "../../../../../models/Attendance";
-import { requireApiUser, tenantFilter } from "../../../../../lib/auth";
+import { requireApiUser, tenantFilter, getRequestGymTimezone } from "../../../../../lib/auth";
 
 async function populatedAttendance(request, id) {
   return Attendance.findOne(tenantFilter(request, { _id: id })).populate({ path: "memberId", match: tenantFilter(request), select: "fullName planId", populate: { path: "planId", match: tenantFilter(request), select: "name" } }).lean();
@@ -20,7 +20,8 @@ export async function POST(_request, { params }) {
     const existing = await Attendance.findOne(tenantFilter(_request, { _id: id })).lean();
     if (!existing) return attendanceError("Attendance record was not found.", 404);
     if (!await canMarkAttendance(_request, existing.memberId)) return attendanceError("Attendance record was not found.", 404);
-    const today = getGymDate();
+    const timezone = getRequestGymTimezone(_request);
+    const today = getGymDate(new Date(), timezone);
     // Old open records stay open; closing one on a later gym day would record a misleading duration.
     if (existing.date !== today) return attendanceError("This check-in is from an earlier gym day and cannot be checked out now.", 409, undefined, "CHECK_IN_NOT_CURRENT_DAY");
     if (existing.checkOutAt) return attendanceError("This attendance record has already been checked out.", 409, undefined, "ALREADY_CHECKED_OUT");

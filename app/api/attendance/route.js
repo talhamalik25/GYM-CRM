@@ -5,7 +5,7 @@ import { getGymDate } from "../../../lib/gymDate";
 import { errorResponse, successResponse } from "../../../lib/planApiResponse";
 import Attendance from "../../../models/Attendance";
 import Member from "../../../models/Member";
-import { requireApiUser, tenantFilter } from "../../../lib/auth";
+import { requireApiUser, tenantFilter, getRequestGymTimezone } from "../../../lib/auth";
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -31,10 +31,11 @@ export async function GET(request) {
     if (memberId && !mongoose.isObjectIdOrHexString(memberId)) return errorResponse("Member id is invalid.", 400, { memberId: "Choose a valid member." });
 
     await connectToDatabase();
+    const timezone = getRequestGymTimezone(request);
     const filter = {};
     if (date) filter.date = date;
     else if (from && to) filter.date = { $gte: from, $lte: to };
-    else if (!memberId) filter.date = getGymDate();
+    else if (!memberId) filter.date = getGymDate(new Date(), timezone);
     if (memberId) filter.memberId = memberId;
     if (search) {
       const matchingMembers = await Member.find(tenantFilter(request, { fullName: new RegExp(escapeRegex(search), "i") })).distinct("_id");
