@@ -12,7 +12,8 @@
     "allLanguages": "Todos los idiomas",
     "resetToDefault": "Restablecer a inglés (predeterminado)",
     "workspaceDefault": "Predeterminado del espacio",
-    "direction": "ltr"
+    "direction": "ltr",
+    "countrySelectorDescription": "Language follows your country unless you set an override."
   },
   "auth": {
     "loginTitle": "Qué bueno verte de nuevo.",

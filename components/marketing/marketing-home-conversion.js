@@ -103,7 +103,7 @@ export function GettingStarted() {
                 0{index + 1}
               </span>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Step
+                {t("step", { default: "Step" })}
               </span>
             </div>
             <h3 className="mt-5 text-base font-bold text-slate-900">{title}</h3>

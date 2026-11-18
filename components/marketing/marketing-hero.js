@@ -39,7 +39,7 @@ export default function MarketingHero() {
           >
             {t("titleLine1")}{" "}
             <span className="bg-gradient-to-r from-indigo-600 to-indigo-800 bg-clip-text text-transparent">
-              One {t("titleLine2")}
+              {t("titleLine2", { default: "One connected system." })}
             </span>
           </h1>
 
@@ -76,7 +76,7 @@ export default function MarketingHero() {
             <span className="hidden text-slate-300 sm:inline" aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck size={14} className="text-indigo-600" aria-hidden="true" />
-              Pakistan-ready gym workflows
+              {t("pakistanWorkflows", { default: "Pakistan-ready gym workflows" })}
             </span>
           </div>
         </div>
@@ -102,7 +102,7 @@ export default function MarketingHero() {
               <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                   <span className="size-1.5 rounded-full bg-emerald-500" />
-                  Live Preview
+                  {t("livePreview", { default: "Live Preview" })}
                 </span>
                 <span className="hidden sm:inline text-slate-400">|</span>
                 <span className="hidden uppercase tracking-wider text-[10px] text-slate-400 sm:inline">
@@ -143,7 +143,9 @@ export default function MarketingHero() {
                 <CreditCard size={14} className="text-indigo-600" aria-hidden="true" />
                 <span>{t("paymentsTitle")}</span>
               </span>
-              <span className="text-[10px] font-normal text-slate-400">Overview</span>
+              <span className="text-[10px] font-normal text-slate-400">
+                {t("overview", { default: "Overview" })}
+              </span>
             </div>
             <div className="overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
               <Image

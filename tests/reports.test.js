@@ -83,6 +83,14 @@ test("filtered analytics aggregate real daily rows into buckets and compare equa
     membershipStatuses: [{ _id: "active", count: 5 }, { _id: "expiring", count: 2 }, { _id: "expired", count: 4 }],
   });
   assert.deepEqual(report.series.map(({ key }) => key), ["2026-10-01", "2026-10-02", "2026-10-03"]);
+  assert.ok(Array.isArray(report.months));
+  assert.equal(report.months.length, 6);
+  for (const m of report.months) {
+    assert.ok(m.month, "Each month bucket must have a defined month key");
+    assert.match(m.month, /^\d{4}-\d{2}$/);
+    const parsed = new Date(`${m.month}-01T00:00:00Z`);
+    assert.equal(isNaN(parsed.getTime()), false, "Month string must produce a valid Date");
+  }
   assert.deepEqual(report.series.map(({ tooltipLabel }) => tooltipLabel), [
     "1 Oct 2026", "2 Oct 2026", "3 Oct 2026",
   ]);

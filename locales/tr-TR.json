@@ -12,7 +12,8 @@
     "allLanguages": "Tüm diller",
     "resetToDefault": "İngilizceye sıfırla (varsayılan)",
     "workspaceDefault": "Çalışma alanı varsayılanı",
-    "direction": "ltr"
+    "direction": "ltr",
+    "countrySelectorDescription": "Language follows your country unless you set an override."
   },
   "auth": {
     "loginTitle": "Sizi tekrar görmek güzel.",

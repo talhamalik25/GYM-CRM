@@ -36,7 +36,7 @@ export default function MarketingFooter() {
             </p>
             <div className="mt-6 flex items-center gap-2 text-xs text-slate-400">
               <span className="size-2 rounded-full bg-emerald-500" />
-              <span>Engineered by AKTech Digital Solutions</span>
+              <span>{t("engineeredBy", { default: "Engineered by AKTech Digital Solutions" })}</span>
             </div>
           </div>
 
@@ -88,7 +88,7 @@ export default function MarketingFooter() {
 
         {/* Legal & copyright strip */}
         <div className="flex flex-col justify-between gap-4 border-t border-slate-800/80 pt-8 text-xs text-slate-500 sm:flex-row sm:items-center">
-          <span>© {new Date().getFullYear()} {SITE.name}. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} {SITE.name}. {t("allRightsReserved", { default: "All rights reserved." })}</span>
           <div className="flex items-center gap-6">
             <Link href="/privacy" className="hover:text-slate-300 transition-colors">
               {t("privacy") || "Privacy"}

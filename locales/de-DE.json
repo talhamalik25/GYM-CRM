@@ -12,7 +12,8 @@
     "allLanguages": "Alle Sprachen",
     "resetToDefault": "Auf Englisch zurücksetzen (Standard)",
     "workspaceDefault": "Arbeitsbereich-Standard",
-    "direction": "ltr"
+    "direction": "ltr",
+    "countrySelectorDescription": "Language follows your country unless you set an override."
   },
   "auth": {
     "loginTitle": "Schön, Sie wiederzusehen.",

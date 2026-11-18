@@ -12,7 +12,8 @@
     "allLanguages": "Toutes les langues",
     "resetToDefault": "Réinitialiser en anglais (par défaut)",
     "workspaceDefault": "Par défaut de l'espace",
-    "direction": "ltr"
+    "direction": "ltr",
+    "countrySelectorDescription": "Language follows your country unless you set an override."
   },
   "auth": {
     "loginTitle": "Ravi de vous revoir.",

@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, BarChart3, CalendarCheck, Check, CreditCard, LayoutDashboard } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { PRODUCT_VIEWS } from "../../config/site.js";
 import MarketingContainer from "./marketing-container.js";
 
@@ -18,6 +19,7 @@ export default function MarketingProductShowcase({ showDetailsLink = true }) {
   const [selected, setSelected] = useState(0);
   const refs = useRef([]);
   const id = useId();
+  const t = useTranslations("marketing.productShowcase");
 
   function selectWithKeyboard(event, index) {
     const next =
@@ -37,24 +39,25 @@ export default function MarketingProductShowcase({ showDetailsLink = true }) {
     refs.current[next]?.focus();
   }
 
-  const currentView = PRODUCT_VIEWS[selected];
-
   return (
     <section
-      aria-label="Fitivo Interactive Product Showcase"
+      aria-label={t("title", { default: "Fitivo Interactive Product Showcase" })}
       className="scroll-mt-24 border-y border-slate-200/80 bg-slate-50/50 py-16 sm:py-20 lg:py-24"
     >
       <MarketingContainer>
         {/* Section Header */}
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-600">
-            Inside Fitivo
+            {t("eyebrow", { default: "Inside Fitivo" })}
           </p>
           <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-            Four connected parts of your gym day.
+            {t("title", { default: "Four connected parts of your gym day." })}
           </h2>
           <p className="mt-4 text-base leading-relaxed text-slate-600">
-            From front-desk check-ins to financial visibility and membership renewals, explore how Fitivo keeps every operation synchronized.
+            {t("description", {
+              default:
+                "From front-desk check-ins to financial visibility and membership renewals, explore how Fitivo keeps every operation synchronized.",
+            })}
           </p>
         </div>
 
@@ -68,6 +71,8 @@ export default function MarketingProductShowcase({ showDetailsLink = true }) {
             {PRODUCT_VIEWS.map((view, index) => {
               const Icon = iconMap[view.id] || LayoutDashboard;
               const isSelected = selected === index;
+              const label = t(`views.${view.id}.label`, { default: view.label });
+
               return (
                 <button
                   key={view.id}
@@ -89,7 +94,7 @@ export default function MarketingProductShowcase({ showDetailsLink = true }) {
                   }`}
                 >
                   <Icon size={16} aria-hidden="true" />
-                  <span>{view.label}</span>
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -100,6 +105,9 @@ export default function MarketingProductShowcase({ showDetailsLink = true }) {
         <div className="mt-8">
           {PRODUCT_VIEWS.map((view, index) => {
             const isSelected = selected === index;
+            const title = t(`views.${view.id}.title`, { default: view.title });
+            const description = t(`views.${view.id}.description`, { default: view.description });
+
             return (
               <div
                 key={view.id}
@@ -116,13 +124,13 @@ export default function MarketingProductShowcase({ showDetailsLink = true }) {
                     <div className="grid gap-4 border-b border-slate-100 bg-slate-50/70 p-6 sm:grid-cols-[1.2fr_0.8fr] sm:items-center sm:p-8">
                       <div>
                         <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-                          Workspace Module
+                          {t("moduleTag", { default: "Workspace Module" })}
                         </span>
                         <h3 className="mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                          {view.title}
+                          {title}
                         </h3>
                         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                          {view.description}
+                          {description}
                         </p>
                       </div>
 
@@ -166,14 +174,16 @@ export default function MarketingProductShowcase({ showDetailsLink = true }) {
         {showDetailsLink && (
           <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-white px-6 py-4 shadow-xs sm:flex-row">
             <p className="text-sm font-medium text-slate-600">
-              One unified gym platform. Zero disconnected paper spreadsheets.
+              {t("detailsNotice", {
+                default: "One unified gym platform. Zero disconnected paper spreadsheets.",
+              })}
             </p>
             <Link
               href="/demo"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
             >
-              <span>Explore live interactive tour</span>
-              <ArrowUpRight size={14} aria-hidden="true" />
+              <span>{t("exploreTour", { default: "Explore live interactive tour" })}</span>
+              <ArrowUpRight size={14} aria-hidden="true" className="rtl:-scale-x-100" />
             </Link>
           </div>
         )}

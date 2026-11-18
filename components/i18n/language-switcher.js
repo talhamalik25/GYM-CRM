@@ -8,9 +8,7 @@ import {
   AVAILABLE_LOCALES,
   COUNTRIES,
   getCountry,
-  getCountryDefaultLocale,
   getLocale,
-  resolveCountryChangeLocale,
   searchCountries,
 } from "../../config/locales.js";
 import { useLocalePreferences } from "./locale-provider.js";
@@ -18,12 +16,14 @@ import { useLocalePreferences } from "./locale-provider.js";
 const mobileViewportQuery = "(max-width: 767px)";
 
 function subscribeToViewport(callback) {
+  if (typeof window === "undefined") return () => {};
   const mediaQuery = window.matchMedia(mobileViewportQuery);
   mediaQuery.addEventListener("change", callback);
   return () => mediaQuery.removeEventListener("change", callback);
 }
 
 function getMobileViewport() {
+  if (typeof window === "undefined") return false;
   return window.matchMedia(mobileViewportQuery).matches;
 }
 
@@ -40,46 +40,10 @@ function CountryFlag({ country, className = "" }) {
       aria-hidden="true"
       width={24}
       height={16}
-      className={`h-4 w-6 shrink-0 rounded-[2px] border border-line/60 object-cover shadow-2xs ${className}`}
+      className={`h-3.5 w-5 shrink-0 rounded-[2px] border border-line/60 object-cover shadow-2xs ${className}`}
       unoptimized
       priority={false}
     />
-  );
-}
-
-function CountryOption({ country, index, selected, onSelect, onKeyDown }) {
-  const defaultLanguage = getLocale(country.defaultLocale);
-  let languageLabel = "English";
-  if (defaultLanguage) {
-    languageLabel =
-      defaultLanguage.nativeName === defaultLanguage.languageName
-        ? defaultLanguage.nativeName
-        : `${defaultLanguage.nativeName} (${defaultLanguage.languageName})`;
-  }
-
-  return (
-    <button
-      type="button"
-      data-country-option={index}
-      aria-pressed={selected}
-      onClick={() => onSelect(country)}
-      onKeyDown={(event) => onKeyDown(event, index)}
-      className={`group flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none rtl:text-right ${
-        selected
-          ? "bg-brand-soft text-brand-soft-text font-medium"
-          : "text-ink-muted hover:bg-surface-raised hover:text-ink"
-      }`}
-    >
-      <CountryFlag country={country} />
-      <span className="min-w-0 flex-1 truncate">
-        <span className="text-sm font-semibold text-ink">{country.countryName}</span>
-        <span className="text-ink-subtle/60 mx-1.5" aria-hidden="true">—</span>
-        <span className="text-xs text-ink-muted font-normal">{languageLabel}</span>
-      </span>
-      {selected && (
-        <Check size={16} strokeWidth={2.5} className="shrink-0 text-brand" aria-hidden="true" />
-      )}
-    </button>
   );
 }
 
@@ -93,7 +57,7 @@ export default function LanguageSwitcher({ className = "", triggerClassName = ""
   } = useLocalePreferences();
 
   const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const [activeTab, setActiveTab] = useState("languages"); // "languages" | "countries"
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -101,28 +65,25 @@ export default function LanguageSwitcher({ className = "", triggerClassName = ""
   const triggerRef = useRef(null);
   const searchInputRef = useRef(null);
   const panelRef = useRef(null);
-  const listRef = useRef(null);
-  const closeTimerRef = useRef(null);
-  const languageSelectId = useId();
   const isMobile = useSyncExternalStore(subscribeToViewport, getMobileViewport, getServerViewport);
 
   const currentCountry = getCountry(activeCountryCode) || COUNTRIES[0];
-  const currentLanguage = getLocale(activeLocale) || getLocale(currentCountry.defaultLocale);
+  const currentLanguage = getLocale(activeLocale) || getLocale("en-US");
   const languageCode = (currentLanguage?.locale.split("-")[0] || "en").toUpperCase();
   const filteredCountries = useMemo(() => searchCountries(query), [query]);
 
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    };
-  }, []);
-
+  // Handle outside click, escape key, and body scroll lock
   useEffect(() => {
     if (!open) return undefined;
 
-    searchInputRef.current?.focus();
     const previousBodyOverflow = document.body.style.overflow;
-    if (isMobile) document.body.style.overflow = "hidden";
+    if (isMobile) {
+      document.body.style.overflow = "hidden";
+    }
+
+    if (activeTab === "countries") {
+      searchInputRef.current?.focus();
+    }
 
     function dismissOutside(event) {
       if (!rootRef.current?.contains(event.target)) {
@@ -139,11 +100,14 @@ export default function LanguageSwitcher({ className = "", triggerClassName = ""
       }
 
       if (!isMobile || event.key !== "Tab") return;
-      const focusableItems = [...(panelRef.current?.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled)") || [])]
-        .filter((element) => element.getClientRects().length > 0);
-      if (!focusableItems.length) return;
-      const first = focusableItems[0];
-      const last = focusableItems[focusableItems.length - 1];
+      const focusable = [
+        ...(panelRef.current?.querySelectorAll(
+          "button:not(:disabled), input:not(:disabled), [tabindex='0']"
+        ) || []),
+      ].filter((el) => el.getClientRects().length > 0);
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -155,52 +119,25 @@ export default function LanguageSwitcher({ className = "", triggerClassName = ""
 
     document.addEventListener("pointerdown", dismissOutside);
     document.addEventListener("keydown", handleDialogKeys);
+
     return () => {
       document.body.style.overflow = previousBodyOverflow;
       document.removeEventListener("pointerdown", dismissOutside);
       document.removeEventListener("keydown", handleDialogKeys);
     };
-  }, [isMobile, open]);
+  }, [isMobile, open, activeTab]);
 
-  function moveOptionFocus(event, index) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    const options = listRef.current?.querySelectorAll("[data-country-option]");
-    if (!options?.length) return;
-    event.preventDefault();
-    let nextIndex = index;
-    if (event.key === "ArrowDown") nextIndex = (index + 1) % options.length;
-    if (event.key === "ArrowUp") nextIndex = (index - 1 + options.length) % options.length;
-    if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = options.length - 1;
-    options[nextIndex]?.focus();
+  function closeSelector() {
+    setOpen(false);
+    setQuery("");
+    setError("");
+    triggerRef.current?.focus();
   }
 
-  async function selectCountry(country) {
-    if (saving) return;
-
-    setSaving(true);
+  function toggleSelector() {
+    setOpen((prev) => !prev);
     setError("");
-    try {
-      // 1. Save country preference
-      setCountry(country.code);
-
-      // 2. Apply the country default unless the current language is an explicit override.
-      const targetLocale = resolveCountryChangeLocale({
-        currentLocale: activeLocale,
-        currentCountryCode: currentCountry.code,
-        nextCountryCode: country.code,
-      });
-
-      // 3. Keep an explicit language override when it differs from the current country's default.
-      await changeLocale(targetLocale);
-
-      // 4. Close dropdown
-      closeSelector();
-    } catch (selectionError) {
-      setError(selectionError.message || "Could not change country and language.");
-    } finally {
-      setSaving(false);
-    }
+    setQuery("");
   }
 
   async function selectLanguage(nextLocale) {
@@ -222,81 +159,75 @@ export default function LanguageSwitcher({ className = "", triggerClassName = ""
     }
   }
 
-  function closeSelector() {
-    setOpen(false);
-    setQuery("");
-    setClosing(true);
-    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = window.setTimeout(() => setClosing(false), 180);
-    triggerRef.current?.focus();
-  }
+  async function selectCountry(country) {
+    if (saving) return;
 
-  function toggleSelector() {
-    if (open) {
-      closeSelector();
-      return;
-    }
-    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    setClosing(false);
-    setOpen(true);
+    setSaving(true);
     setError("");
+    try {
+      // Set country preference for currency and regional formatting.
+      // Country selection NEVER automatically changes language!
+      setCountry(country.code);
+      closeSelector();
+    } catch (selectionError) {
+      setError(selectionError.message || "Could not update region.");
+    } finally {
+      setSaving(false);
+    }
   }
-
-  const isVisible = open || closing;
 
   return (
     <div ref={rootRef} className={`relative min-w-0 ${className}`}>
-      {/* Main Single Selector Trigger */}
+      {/* Selector Trigger Button */}
       <button
         ref={triggerRef}
         type="button"
-        aria-label={`${tCommon("chooseCountry")}: ${currentCountry.countryName}. ${tCommon("language")}: ${currentLanguage?.nativeName || "English"}`}
+        aria-label={`${tCommon("language")}: ${currentLanguage?.nativeName || "English"}. ${tCommon("country")}: ${currentCountry.countryName}`}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-controls="fitivo-country-selector"
+        aria-controls="fitivo-locale-selector"
         onClick={toggleSelector}
-        className={`flex min-h-11 w-[4.5rem] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-2 py-1.5 text-xs font-semibold text-ink shadow-2xs transition-colors hover:border-line-strong hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none md:w-auto md:justify-start md:gap-2 md:px-2.5 ${triggerClassName}`}
+        className={`group flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink shadow-2xs transition-colors hover:border-line-strong hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none sm:gap-2 sm:px-3 ${triggerClassName}`}
       >
-        <Globe2 size={16} aria-hidden="true" className="shrink-0 text-ink-muted md:hidden" />
-        <CountryFlag country={currentCountry} className="hidden md:block" />
-        <span className="text-ink-muted">{languageCode}</span>
+        <Globe2 size={15} aria-hidden="true" className="shrink-0 text-ink-muted group-hover:text-ink" />
+        <span className="truncate text-xs font-medium text-ink">
+          <span className="hidden sm:inline">{currentLanguage?.nativeName || "English"}</span>
+          <span className="sm:hidden font-semibold">{languageCode}</span>
+        </span>
         <ChevronDown
           size={13}
           strokeWidth={2}
           aria-hidden="true"
-          className={`hidden shrink-0 text-ink-subtle transition-transform duration-200 motion-reduce:transition-none md:block ${
+          className={`shrink-0 text-ink-subtle transition-transform duration-200 motion-reduce:transition-none ${
             open ? "rotate-180" : ""
           }`}
         />
       </button>
 
-      {isVisible && (
+      {open && (
         <>
           {/* Mobile Backdrop */}
           <div
-            data-state={closing ? "closing" : "open"}
-            className="country-selector-backdrop fixed inset-0 z-[99] bg-slate-950/40 backdrop-blur-[2px] md:hidden"
+            className="fixed inset-0 z-[99] bg-slate-950/40 backdrop-blur-xs md:hidden"
             aria-hidden="true"
             onClick={closeSelector}
           />
 
-          {/* Unified Dropdown Popover / Mobile Bottom Sheet */}
+          {/* Unified Dropdown / Mobile Sheet Dialog */}
           <section
-            id="fitivo-country-selector"
+            id="fitivo-locale-selector"
             ref={panelRef}
-            data-state={closing ? "closing" : "open"}
             role="dialog"
             aria-modal={isMobile ? "true" : undefined}
-            aria-labelledby="fitivo-country-selector-title"
-            aria-hidden={closing}
-            className="country-selector-panel fixed inset-x-0 bottom-0 z-[100] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-3xl border-t border-line bg-surface pb-[max(1rem,env(safe-area-inset-bottom))] text-ink shadow-2xl md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-[calc(100%+0.5rem)] md:w-[min(23rem,calc(100vw-2rem))] md:max-h-[min(28rem,80vh)] md:rounded-2xl md:border md:pb-2 md:shadow-xl rtl:md:right-auto rtl:md:left-0"
+            aria-label="Language and Region preferences"
+            className="fixed inset-x-0 bottom-0 z-[100] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-3xl border-t border-line bg-surface pb-[max(1rem,env(safe-area-inset-bottom))] text-ink shadow-2xl md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-[calc(100%+0.5rem)] md:w-80 md:max-h-[min(30rem,80vh)] md:rounded-2xl md:border md:pb-2 md:shadow-xl rtl:md:right-auto rtl:md:left-0"
           >
-            {/* Header (visible on mobile bottom-sheet) */}
+            {/* Header (visible on mobile bottom sheet) */}
             <header className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3.5 md:hidden">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <CountryFlag country={currentCountry} />
-                <h2 id="fitivo-country-selector-title" className="truncate text-sm font-bold text-ink">
-                  {tCommon("country")} · {tCommon("language")}
+              <div className="flex items-center gap-2">
+                <Globe2 size={16} className="text-brand shrink-0" aria-hidden="true" />
+                <h2 className="text-sm font-bold text-ink">
+                  {tCommon("language")} &amp; {tCommon("country")}
                 </h2>
               </div>
               <button
@@ -309,73 +240,147 @@ export default function LanguageSwitcher({ className = "", triggerClassName = ""
               </button>
             </header>
 
-            {/* Modern Search Input at Top */}
-            <div className="shrink-0 p-3 border-b border-line/60">
-              <label className="relative block">
-                <span className="sr-only">{tCommon("searchCountryOrLanguage")}</span>
-                <Search
-                  size={15}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle rtl:left-auto rtl:right-3"
-                />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={tCommon("searchCountryOrLanguage")}
-                  className="h-10 w-full rounded-xl border border-line bg-surface-raised/40 py-2 pl-9 pr-3 text-xs text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-brand focus:ring-1 focus:ring-brand rtl:pl-3 rtl:pr-9"
-                />
-              </label>
-            </div>
-
-            <div className="shrink-0 border-b border-line/60 px-3 py-2.5">
-              <label htmlFor={languageSelectId} className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
-                Language
-              </label>
-              <select
-                id={languageSelectId}
-                value={activeLocale}
-                disabled={saving}
-                onChange={(event) => selectLanguage(event.target.value)}
-                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-1 focus:ring-brand disabled:cursor-wait disabled:opacity-70"
-              >
-                {AVAILABLE_LOCALES.map(({ locale, nativeName, languageName }) => (
-                  <option key={locale} value={locale}>{nativeName} ({languageName}) · {locale}</option>
-                ))}
-              </select>
+            {/* Segmented Tab Controls: Language vs Country */}
+            <div className="shrink-0 p-2.5 border-b border-line/60">
+              <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-raised p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "languages"}
+                  onClick={() => setActiveTab("languages")}
+                  className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
+                    activeTab === "languages"
+                      ? "bg-surface text-ink font-bold shadow-2xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <Globe2 size={13} aria-hidden="true" />
+                  <span>{tCommon("language")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "countries"}
+                  onClick={() => setActiveTab("countries")}
+                  className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
+                    activeTab === "countries"
+                      ? "bg-surface text-ink font-bold shadow-2xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <CountryFlag country={currentCountry} />
+                  <span>{tCommon("country")}</span>
+                </button>
+              </div>
             </div>
 
             {saving && (
               <p className="flex shrink-0 items-center gap-2 px-4 py-2 text-xs font-medium text-brand" role="status">
                 <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                Applying country and language…
+                Applying preference…
               </p>
             )}
             {error && <p role="alert" className="px-4 py-2 text-xs text-danger">{error}</p>}
 
-            {/* Unified Country List with Hidden Scrollbar */}
-            <div
-              ref={listRef}
-              role="group"
-              aria-label={tCommon("country")}
-              className="country-selector-list min-h-0 flex-1 overflow-y-auto px-2 py-2 space-y-0.5 overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden max-h-[min(55vh,22rem)] md:max-h-[min(22rem,55vh)]"
-            >
-              {filteredCountries.length ? (
-                filteredCountries.map((country, index) => (
-                  <CountryOption
-                    key={country.code}
-                    country={country}
-                    index={index}
-                    selected={country.code === currentCountry.code}
-                    onSelect={selectCountry}
-                    onKeyDown={moveOptionFocus}
-                  />
-                ))
-              ) : (
-                <p className="px-3 py-8 text-center text-xs text-ink-subtle">{tCommon("noCountriesFound")}</p>
-              )}
-            </div>
+            {/* TAB 1: Languages List */}
+            {activeTab === "languages" && (
+              <div
+                role="tabpanel"
+                className="min-h-0 flex-1 overflow-y-auto px-2 py-2 space-y-0.5 overscroll-contain max-h-[min(55vh,20rem)]"
+              >
+                {AVAILABLE_LOCALES.map((localeItem) => {
+                  const isSelected = localeItem.locale === activeLocale;
+                  return (
+                    <button
+                      key={localeItem.locale}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => selectLanguage(localeItem.locale)}
+                      className={`group flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none rtl:text-right ${
+                        isSelected
+                          ? "bg-brand-soft text-brand-soft-text font-medium"
+                          : "text-ink-muted hover:bg-surface-raised hover:text-ink"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 truncate">
+                        <span className="text-sm font-semibold text-ink">{localeItem.nativeName}</span>
+                        {localeItem.nativeName !== localeItem.languageName && (
+                          <span className="text-xs text-ink-subtle ml-2 rtl:ml-0 rtl:mr-2">
+                            ({localeItem.languageName})
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-[11px] font-mono uppercase text-ink-subtle">
+                          {localeItem.locale.split("-")[0]}
+                        </span>
+                        {isSelected && (
+                          <Check size={16} strokeWidth={2.5} className="text-brand shrink-0" aria-hidden="true" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* TAB 2: Country / Region List with Search */}
+            {activeTab === "countries" && (
+              <div role="tabpanel" className="flex min-h-0 flex-1 flex-col">
+                <div className="shrink-0 p-2 border-b border-line/60">
+                  <label className="relative block">
+                    <span className="sr-only">{tCommon("searchCountryOrLanguage")}</span>
+                    <Search
+                      size={14}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle rtl:left-auto rtl:right-3"
+                    />
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={tCommon("searchCountryOrLanguage")}
+                      className="h-9 w-full rounded-xl border border-line bg-surface-raised/40 py-1.5 pl-8 pr-3 text-xs text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-brand focus:ring-1 focus:ring-brand rtl:pl-3 rtl:pr-8"
+                    />
+                  </label>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 space-y-0.5 overscroll-contain max-h-[min(50vh,17rem)]">
+                  {filteredCountries.length ? (
+                    filteredCountries.map((country) => {
+                      const isSelected = country.code === currentCountry.code;
+                      return (
+                        <button
+                          key={country.code}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => selectCountry(country)}
+                          className={`group flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none rtl:text-right ${
+                            isSelected
+                              ? "bg-brand-soft text-brand-soft-text font-medium"
+                              : "text-ink-muted hover:bg-surface-raised hover:text-ink"
+                          }`}
+                        >
+                          <CountryFlag country={country} />
+                          <span className="min-w-0 flex-1 truncate text-xs text-ink">
+                            <span className="font-semibold">{country.countryName}</span>
+                            <span className="text-ink-subtle ml-1.5 font-normal">({country.currency})</span>
+                          </span>
+                          {isSelected && (
+                            <Check size={16} strokeWidth={2.5} className="shrink-0 text-brand" aria-hidden="true" />
+                          )}
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <p className="px-3 py-8 text-center text-xs text-ink-subtle">
+                      {tCommon("noCountriesFound")}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
           </section>
         </>
       )}

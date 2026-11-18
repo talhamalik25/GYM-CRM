@@ -31,14 +31,20 @@ function RevenueTooltip({ active, payload }) {
   );
 }
 
-export default function OwnerRevenueChart({ months }) {
-  const data = months.map((month, index) => {
-    const date = new Date(`${month.month}-01T00:00:00Z`);
+export default function OwnerRevenueChart({ months = [] }) {
+  const data = (months || []).map((month, index) => {
+    const rawMonth = month?.month || month?.key || "";
+    const date = rawMonth ? new Date(`${rawMonth}-01T00:00:00Z`) : null;
+    const isValid = date && !isNaN(date.getTime());
     return {
       ...month,
-      label: date.toLocaleDateString("en-PK", { month: "short", timeZone: "UTC" }),
-      fullLabel: date.toLocaleDateString("en-PK", { month: "long", year: "numeric", timeZone: "UTC" }),
-      current: index === months.length - 1,
+      label: isValid
+        ? date.toLocaleDateString("en-PK", { month: "short", timeZone: "UTC" })
+        : (month?.label || "—"),
+      fullLabel: isValid
+        ? date.toLocaleDateString("en-PK", { month: "long", year: "numeric", timeZone: "UTC" })
+        : (month?.label || "—"),
+      current: index === (months?.length || 0) - 1,
     };
   });
 

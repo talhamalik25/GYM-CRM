@@ -12,7 +12,8 @@
     "allLanguages": "सभी भाषाएं",
     "resetToDefault": "अंग्रेज़ी पर रीसेट करें (डिफ़ॉल्ट)",
     "workspaceDefault": "कार्यक्षेत्र डिफ़ॉल्ट",
-    "direction": "ltr"
+    "direction": "ltr",
+    "countrySelectorDescription": "Language follows your country unless you set an override."
   },
   "auth": {
     "loginTitle": "आपको दोबारा देखकर अच्छा लगा।",

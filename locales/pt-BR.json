@@ -12,7 +12,8 @@
     "allLanguages": "Todos os idiomas",
     "resetToDefault": "Restaurar para inglês (padrão)",
     "workspaceDefault": "Padrão do espaço",
-    "direction": "ltr"
+    "direction": "ltr",
+    "countrySelectorDescription": "Language follows your country unless you set an override."
   },
   "auth": {
     "loginTitle": "Bom ver você novamente.",

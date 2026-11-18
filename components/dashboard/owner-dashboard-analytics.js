@@ -30,15 +30,19 @@ import useDashboardResource from "./use-dashboard-resource";
 
 const number = (value) => (Number.isFinite(value) ? value.toLocaleString("en-PK") : "—");
 const money = (value) => (Number.isFinite(value) ? `PKR ${number(value)}` : "—");
-const dateLabel = (value) =>
-  value
-    ? new Date(`${value}T00:00:00Z`).toLocaleDateString("en-PK", {
+const dateLabel = (value) => {
+  if (!value) return "—";
+  const dateStr = String(value).includes("T") ? String(value) : `${value}T00:00:00Z`;
+  const date = new Date(dateStr);
+  return isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleDateString("en-PK", {
         day: "numeric",
         month: "short",
         year: "numeric",
         timeZone: "UTC",
-      })
-    : "—";
+      });
+};
 
 function MiniBarChart({ points, label, tone = "brand", categories = false }) {
   if (!points || !points.length || !points.some((p) => p.value > 0)) {
@@ -397,12 +401,17 @@ const revenueColumns = [
   {
     key: "month",
     label: "Month",
-    render: (row) =>
-      new Date(`${row.month}-01T00:00:00Z`).toLocaleDateString("en-PK", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }),
+    render: (row) => {
+      const rawMonth = row?.month || row?.key || "";
+      const date = rawMonth ? new Date(`${rawMonth}-01T00:00:00Z`) : null;
+      return date && !isNaN(date.getTime())
+        ? date.toLocaleDateString("en-PK", {
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          })
+        : (row?.label || "—");
+    },
   },
   {
     key: "paymentCollected",
@@ -645,7 +654,7 @@ export default function OwnerDashboardAnalytics({ counts }) {
               caption: "Revenue collected by month",
               columns: revenueColumns,
               rows: report.data?.months || [],
-              getRowKey: (row) => row.month,
+              getRowKey: (row) => row?.month || row?.key || row?._id,
             }}
           >
             {report.error ? (
